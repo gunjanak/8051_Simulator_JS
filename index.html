@@ -42,15 +42,27 @@ textarea{width:100%;height:290px;font:13px/1.5 ui-monospace,Menlo,Consolas,monos
 .sw{padding:4px 0;width:30px;border-radius:5px;background:#0b2a19;color:#d9f0e0;border-color:#0008;font-size:12px}
 .sw.on{background:#f2c94c;color:#1a1a1a}
 #ser{margin:0;min-height:44px;max-height:90px;overflow:auto;background:#0b2a19;border-radius:5px;padding:6px 8px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;flex:1;min-width:180px}
-#ram{margin:0;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+#ram,#xram{margin:0;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+
+.tb{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--bd);padding:8px 14px;margin-bottom:12px;box-shadow:0 2px 6px #0002;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tb .bar{margin:0}
+#st{font-size:12px;color:var(--mut)}#st.bad{color:#d33}
+.ed{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center;margin-bottom:8px}
+.ed label{font-size:12px;color:var(--mut)}
+.ed input{font:13px ui-monospace,Menlo,Consolas,monospace;padding:6px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);min-width:0;width:100%}
+.ed input:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.ed2{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
+#emsg{font-size:12px;min-height:16px;margin-bottom:6px;color:var(--mut)}#emsg.bad{color:#d33}
 </style></head><body>
 <header><h1>JS8051</h1><span>Write 8051 assembly, assemble it, and watch it run on a virtual board.</span></header>
+
+<div class="tb"><div class="bar"><select id="ex" aria-label="Example program"></select>
+  <button id="asm" class="p">Assemble</button><button id="run">Run</button><button id="stp">Step</button><button id="rst">Reset</button>
+  <select id="spd" aria-label="Speed"><option value="1">Slow</option><option value="16">Medium</option><option value="500" selected>Fast</option><option value="5000">Max</option></select></div>
+ <span id="st"></span></div>
 <main>
 <section>
  <div class="card">
-  <div class="bar"><select id="ex" aria-label="Example program"></select>
-  <button id="asm" class="p">Assemble</button><button id="run">Run</button><button id="stp">Step</button><button id="rst">Reset</button>
-  <select id="spd" aria-label="Speed"><option value="1">Slow</option><option value="16">Medium</option><option value="500" selected>Fast</option><option value="5000">Max</option></select></div>
   <textarea id="src" spellcheck="false" aria-label="Assembly source"></textarea>
   <div id="msg"></div>
  </div>
@@ -65,12 +77,24 @@ textarea{width:100%;height:290px;font:13px/1.5 ui-monospace,Menlo,Consolas,monos
   <div class="row"><label>Serial</label><pre id="ser"></pre></div>
  </div></div>
  <div class="card"><h2>Internal RAM (00–7F)</h2><pre id="ram"></pre></div>
+ <div class="card"><h2>Memory editor</h2>
+  <div class="ed">
+   <label for="msp">Memory</label><select id="msp"><option value="i">Internal RAM (00–7F)</option><option value="x">External RAM / XDATA (0000–FFFF)</option></select>
+   <label for="mad">Address (hex)</label><input id="mad" value="30" spellcheck="false" autocomplete="off">
+   <label for="mda">Data (hex)</label><input id="mda" placeholder="e.g. 12 34 AB  or  0x55, 7Fh" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="ed2"><button id="mwr" class="p">Write</button><button id="mvw">View XDATA here</button><button id="mcl">Clear preloads</button>
+   <label><input type="checkbox" id="mkp" checked> keep after Reset / Assemble</label></div>
+  <div id="emsg"></div>
+  <h2>External RAM window (128 bytes)</h2><pre id="xram"></pre>
+ </div>
 </section>
 </main>
 <script>
 const $=id=>document.getElementById(id),hex=(v,w=2)=>(v>>>0).toString(16).toUpperCase().padStart(w,'0').slice(-w);
 // ---------- machine state ----------
 const M=new Uint8Array(256),S=new Uint8Array(256),C=new Uint8Array(65536),X=new Uint8Array(65536);
+const pre=[];let xbase=0;
 let pc=0,isr=0,sw=0,ser='',cyc=0,running=false,ready=false,rows={},lastRow=null;
 const A=224,dp=()=>S[131]<<8|S[130],cyv=()=>S[208]>>7&1,scy=x=>{S[208]=S[208]&127|(x?128:0)};
 const rg=n=>(S[208]>>3&3)*8+n,fe=()=>C[pc++&65535];
@@ -157,7 +181,7 @@ function tick(n){for(let i=0;i<2;i++){if(!(S[136]&16<<2*i))continue;const mo=S[1
 function irq(){if(isr||!(S[168]&128))return;
  for(let i=0;i<2;i++){const f=32<<2*i;if(S[136]&f&&S[168]&(2<<2*i)){S[136]&=~f;push(pc&255);push(pc>>8);pc=i?0x1B:0x0B;isr=1;cyc+=2;tick(2);return}}}
 const exec=()=>{const c=step();cyc+=c;tick(c);irq()};
-function reset(){M.fill(0);S.fill(0);S[129]=7;S[128]=S[144]=S[160]=S[176]=255;pc=0;isr=0;ser='';cyc=0;draw()}
+function reset(){M.fill(0);X.fill(0);S.fill(0);S[129]=7;S[128]=S[144]=S[160]=S[176]=255;pc=0;isr=0;ser='';cyc=0;pre.forEach(p=>(p.sp=='i'?M:X).set(p.by,p.a));draw()}
 // ---------- assembler ----------
 const SY={P0:0x80,SP:0x81,DPL:0x82,DPH:0x83,PCON:0x87,TCON:0x88,TMOD:0x89,TL0:0x8A,TL1:0x8B,TH0:0x8C,TH1:0x8D,P1:0x90,SCON:0x98,SBUF:0x99,P2:0xA0,IE:0xA8,P3:0xB0,IP:0xB8,PSW:0xD0,ACC:0xE0,B:0xF0,CY:0xD7,AC:0xD6,F0:0xD5,RS1:0xD4,RS0:0xD3,OV:0xD2,TF1:0x8F,TR1:0x8E,TF0:0x8D,TR0:0x8C,IE1:0x8B,IT1:0x8A,IE0:0x89,IT0:0x88,EA:0xAF,ES:0xAC,ET1:0xAB,EX1:0xAA,ET0:0xA9,EX0:0xA8,RI:0x98,TI:0x99};
 const T={};
@@ -358,7 +382,8 @@ function draw(){
  const p=S[208];$('fl').textContent=`CY=${p>>7} AC=${p>>6&1} OV=${p>>2&1} P=${p&1}   ${cyc} cycles = ${(cyc/1000).toFixed(3)} ms at 12 MHz`;
  for(let i=0;i<8;i++){leds[i].classList.toggle('on',!!(S[144]>>i&1));swb[i].classList.toggle('on',!!(sw>>i&1));segs[i].classList.toggle('on',!!(S[128]>>i&1))}
  let t='';for(let r=0;r<8;r++){t+=hex(r*16)+': ';for(let c=0;c<16;c++)t+=hex(M[r*16+c])+(c==7?'  ':' ');t+='\n'}
- $('ram').textContent=t;if($('ser').textContent!==ser){$('ser').textContent=ser;$('ser').scrollTop=1e6}
+ $('ram').textContent=t;{let u='';for(let r=0;r<8;r++){const b=xbase+r*16;u+=hex(b,4)+': ';for(let c=0;c<16;c++)u+=hex(X[b+c&65535])+(c==7?'  ':' ');u+='\n'}$('xram').textContent=u}
+ if($('ser').textContent!==ser){$('ser').textContent=ser;$('ser').scrollTop=1e6}
  const row=rows[pc];if(row!==lastRow){lastRow&&lastRow.classList.remove('cur');if(row){row.classList.add('cur');const b=$('lst');b.scrollTop=row.offsetTop-b.clientHeight/2}lastRow=row}}
 function show(l){const b=$('lst');b.textContent='';rows={};lastRow=null;
  l.forEach(x=>{const d=document.createElement('div');d.className='r';
@@ -366,9 +391,9 @@ function show(l){const b=$('lst');b.textContent='';rows={};lastRow=null;
   a.textContent=x.by.length?hex(x.a,4):'';y.textContent=x.by.slice(0,4).map(v=>hex(v)).join(' ')+(x.by.length>4?'…':'');s.textContent=x.raw;
   d.append(a,y,s);b.append(d);if(x.by.length&&!(x.a in rows))rows[x.a]=d})}
 function build(){const r=asm($('src').value),m=$('msg');
- if(r.err.length){m.className='bad';m.textContent=r.err.join('\n');ready=false;return false}
+ if(r.err.length){m.className='bad';m.textContent=r.err.join('\n');$('st').className='bad';$('st').textContent=r.err.length+' error(s) – see source';ready=false;return false}
  C.fill(0);C.set(r.out);show(r.lst);reset();ready=true;m.className='';
- m.textContent='Assembled: '+r.lst.reduce((n,x)=>n+x.by.length,0)+' bytes.';draw();return true}
+ m.textContent='Assembled: '+r.lst.reduce((n,x)=>n+x.by.length,0)+' bytes.';$('st').className='';$('st').textContent=m.textContent;draw();return true}
 function loop(){if(!running)return;const n=+$('spd').value;for(let i=0;i<n;i++)exec();draw();requestAnimationFrame(loop)}
 function stop(){running=false;$('run').textContent='Run'}
 $('asm').onclick=()=>{stop();build()};
@@ -376,6 +401,23 @@ $('run').onclick=()=>{if(running)return stop();if(!ready&&!build())return;runnin
 $('stp').onclick=()=>{stop();if(!ready&&!build())return;exec();draw()};
 $('rst').onclick=()=>{stop();reset()};
 $('src').oninput=()=>{ready=false;stop()};
+// ---------- memory editor ----------
+const em=(t,bad)=>{$('emsg').textContent=t;$('emsg').className=bad?'bad':''};
+const num=t=>{t=t.trim().replace(/^0x/i,'').replace(/h$/i,'');return /^[0-9a-f]{1,4}$/i.test(t)?parseInt(t,16):NaN};
+$('mwr').onclick=()=>{const sp=$('msp').value,a=num($('mad').value),max=sp=='i'?0x7F:0xFFFF;
+ if(isNaN(a)||a>max)return em('Bad address (hex, 00–'+hex(max,sp=='i'?2:4)+').',1);
+ const tk=$('mda').value.split(/[\s,;]+/).filter(Boolean),by=tk.map(num);
+ if(!by.length)return em('Enter at least one data byte.',1);
+ const bad=tk.findIndex((_,i)=>isNaN(by[i])||by[i]>255);if(bad>=0)return em('Bad byte "'+tk[bad]+'" – use hex values 00–FF.',1);
+ if(a+by.length-1>max)return em('Data runs past the end of this memory.',1);
+ (sp=='i'?M:X).set(by,a);
+ if($('mkp').checked)pre.push({sp,a,by});
+ if(sp=='x')xbase=a&~15;
+ em('Wrote '+by.length+' byte(s) at '+hex(a,sp=='i'?2:4)+(sp=='i'&&a<=0x1F?' (register banks)':'')+'.');draw()};
+$('mvw').onclick=()=>{const a=num($('mad').value);if(isNaN(a))return em('Bad address.',1);xbase=a&0xFFF0;em('');draw()};
+$('mcl').onclick=()=>{pre.length=0;em('Preloads cleared (they no longer re-apply on Reset).')};
+$('mda').onkeydown=$('mad').onkeydown=e=>{if(e.key=='Enter')$('mwr').click()};
+
 Object.keys(EX).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('ex').append(o)});
 $('ex').onchange=()=>{stop();$('src').value=EX[$('ex').value];build()};
 $('src').value=EX[Object.keys(EX)[0]];build();
