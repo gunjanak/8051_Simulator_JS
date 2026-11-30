@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JS8051 – 8051 assembler and simulator</title>
+<style>
+:root{color-scheme:light;--bg:#e8ecf1;--fg:#18212b;--card:#f7f9fb;--bd:#c5ced9;--ac:#2a54c8;--mut:#5f6b79;--hl:#ffe08a;--off:#3b2f33;--led:#ff3b30;--seg:#ff5a36;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0e141c;--fg:#dbe4ee;--card:#161e29;--bd:#2a3646;--ac:#7fa6ff;--mut:#8796a8;--hl:#4a3d10}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0e141c;--fg:#dbe4ee;--card:#161e29;--bd:#2a3646;--ac:#7fa6ff;--mut:#8796a8;--hl:#4a3d10}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+header{padding:16px 16px 10px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{margin:0;font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:-.5px}
+header span{color:var(--mut)}
+h2{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;padding:0 14px 20px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:14px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+button,select{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button.p{background:var(--ac);color:var(--bg);border-color:var(--ac);font-weight:600}
+textarea{width:100%;height:290px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:8px;resize:vertical;tab-size:8}
+#msg{white-space:pre-wrap;font-size:13px;margin-top:6px;min-height:18px;color:var(--mut)}
+#msg.bad{color:#d33}
+#lst{max-height:250px;overflow:auto;font:12px/1.7 ui-monospace,Menlo,Consolas,monospace;position:relative}
+.r{display:grid;grid-template-columns:42px 92px 1fr;white-space:pre;padding:0 4px}
+.r.cur{background:var(--hl)}
+.r i{font-style:normal;color:var(--mut)}
+#reg{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
+#reg div{border:1px solid var(--bd);border-radius:6px;padding:3px 7px;display:flex;justify-content:space-between;gap:6px}
+#reg b{font-weight:500;color:var(--mut)}
+#fl{margin-top:8px;font-size:13px;color:var(--mut)}
+.pcb{background:#14502f;color:#d9f0e0;border-radius:8px;padding:12px;display:grid;gap:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row>label{width:62px;font-size:12px;opacity:.8}
+.led{width:20px;height:20px;border-radius:50%;background:var(--off);display:inline-block;border:1px solid #0006}
+.led.on{background:var(--led);box-shadow:0 0 10px var(--led)}
+.sg{fill:var(--off)}.sg.on{fill:var(--seg)}
+#seg{width:46px;height:60px;background:#120b0c;border-radius:4px;padding:3px}
+.sw{padding:4px 0;width:30px;border-radius:5px;background:#0b2a19;color:#d9f0e0;border-color:#0008;font-size:12px}
+.sw.on{background:#f2c94c;color:#1a1a1a}
+#ser{margin:0;min-height:44px;max-height:90px;overflow:auto;background:#0b2a19;border-radius:5px;padding:6px 8px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;flex:1;min-width:180px}
+#ram{margin:0;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto}
+</style></head><body>
+<header><h1>JS8051</h1><span>Write 8051 assembly, assemble it, and watch it run on a virtual board.</span></header>
+<main>
+<section>
+ <div class="card">
+  <div class="bar"><select id="ex" aria-label="Example program"></select>
+  <button id="asm" class="p">Assemble</button><button id="run">Run</button><button id="stp">Step</button><button id="rst">Reset</button>
+  <select id="spd" aria-label="Speed"><option value="1">Slow</option><option value="16">Medium</option><option value="500" selected>Fast</option><option value="5000">Max</option></select></div>
+  <textarea id="src" spellcheck="false" aria-label="Assembly source"></textarea>
+  <div id="msg"></div>
+ </div>
+ <div class="card"><h2>Listing (current instruction highlighted)</h2><div id="lst"></div></div>
+</section>
+<section>
+ <div class="card"><h2>CPU and SFRs</h2><div id="reg" class="m"></div><div id="fl" class="m"></div></div>
+ <div class="card"><h2>Virtual board</h2><div class="pcb">
+  <div class="row"><label>LEDs P1</label><span id="leds" class="row" style="gap:7px"></span></div>
+  <div class="row"><label>7-seg P0</label><svg id="seg" viewBox="0 0 48 64" aria-label="Seven segment display"></svg><span style="font-size:12px;opacity:.8">bits 0–6 = a–g, bit 7 = dp</span></div>
+  <div class="row"><label>Switch P2</label><span id="sws" class="row" style="gap:5px"></span></div>
+  <div class="row"><label>Serial</label><pre id="ser"></pre></div>
+ </div></div>
+ <div class="card"><h2>Internal RAM (00–7F)</h2><pre id="ram"></pre></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),hex=(v,w=2)=>(v>>>0).toString(16).toUpperCase().padStart(w,'0').slice(-w);
+// ---------- machine state ----------
+const M=new Uint8Array(256),S=new Uint8Array(256),C=new Uint8Array(65536),X=new Uint8Array(65536);
+let pc=0,isr=0,sw=0,ser='',cyc=0,running=false,ready=false,rows={},lastRow=null;
+const A=224,dp=()=>S[131]<<8|S[130],cyv=()=>S[208]>>7&1,scy=x=>{S[208]=S[208]&127|(x?128:0)};
+const rg=n=>(S[208]>>3&3)*8+n,fe=()=>C[pc++&65535];
+const rd=a=>a<128?M[a]:a==160?S[a]&sw:S[a];
+const wr=(a,v)=>{v&=255;if(a<128)M[a]=v;else{S[a]=v;if(a==153){ser+=String.fromCharCode(v);S[152]|=2}}};
+const ea=l=>l==5?fe():256|(l<8?M[rg(l&1)]:rg(l&7));
+const rE=e=>e&256?M[e&255]:rd(e),wE=(e,v)=>e&256?M[e&255]=v&255:wr(e,v);
+const ba=b=>b<128?32+(b>>3):b&248,rb=b=>rd(ba(b))>>(b&7)&1;
+const wb=(b,v)=>{const a=ba(b),m=1<<(b&7);wr(a,v?rd(a)|m:rd(a)&~m)};
+const push=v=>{S[129]++;M[S[129]]=v},pop=()=>M[S[129]--];
+const jr=t=>{const x=fe();if(t)pc+=x>127?x-256:x};
+function alu(h,a,v){let c=S[208]>>7,r,ac,ov;
+ if(h==4)return a|v;if(h==5)return a&v;if(h==6)return a^v;
+ if(h==9){r=a-v-c;ac=(a&15)-(v&15)-c<0;ov=(a^v)&(a^r)&128}
+ else{c=h==3?c:0;r=a+v+c;ac=(a&15)+(v&15)+c>15;ov=(a^r)&(v^r)&128}
+ S[208]=S[208]&0x3B|(h==9?r<0:r>255)<<7|ac<<6|(ov?4:0);return r&255}
+const two=o=>(o&15)==1||[2,0x12,0x22,0x32,0x10,0x20,0x30,0x40,0x50,0x60,0x70,0x80,0x72,0x82,0x92,0xA0,0xB0,0x43,0x53,0x63,0x73,0x75,0x83,0x85,0x90,0x93,0xA3,0xC0,0xD0,0xD5,0xE0,0xE2,0xE3,0xF0,0xF2,0xF3].includes(o)||o>0x85&&o<0x90||o>0xA5&&o<0xB0||o>0xB3&&o<0xC0||o>0xD7&&o<0xE0;
+function step(){
+ const o=fe(),h=o>>4,l=o&15,a=S[A];let e,v,c;
+ switch(o){
+ case 0:break;
+ case 2:v=fe();pc=v<<8|fe();break;
+ case 0x12:v=fe();c=fe();push(pc&255);push(pc>>8);pc=v<<8|c;break;
+ case 0x22:case 0x32:v=pop();pc=v<<8|pop();if(o==0x32)isr=0;break;
+ case 3:S[A]=a>>1|a<<7;break;
+ case 0x13:c=cyv();scy(a&1);S[A]=a>>1|c<<7;break;
+ case 0x23:S[A]=a<<1|a>>7;break;
+ case 0x33:c=cyv();scy(a&128);S[A]=a<<1|c;break;
+ case 0x10:e=fe();v=rb(e);jr(v);if(v)wb(e,0);break;
+ case 0x20:v=rb(fe());jr(v);break;
+ case 0x30:v=rb(fe());jr(!v);break;
+ case 0x40:jr(cyv());break;case 0x50:jr(!cyv());break;
+ case 0x60:jr(!a);break;case 0x70:jr(a);break;case 0x80:jr(1);break;
+ case 0x42:case 0x43:case 0x52:case 0x53:case 0x62:case 0x63:e=fe();v=l==2?a:fe();wr(e,alu(h,rd(e),v));break;
+ case 0x72:scy(cyv()|rb(fe()));break;
+ case 0x82:scy(cyv()&rb(fe()));break;
+ case 0xA0:scy(cyv()|!rb(fe()));break;
+ case 0xB0:scy(cyv()&!rb(fe()));break;
+ case 0x92:wb(fe(),cyv());break;
+ case 0xA2:scy(rb(fe()));break;
+ case 0xB2:e=fe();wb(e,!rb(e));break;
+ case 0xC2:wb(fe(),0);break;case 0xD2:wb(fe(),1);break;
+ case 0xB3:scy(!cyv());break;case 0xC3:scy(0);break;case 0xD3:scy(1);break;
+ case 0xC0:push(rd(fe()));break;
+ case 0xD0:wr(fe(),pop());break;
+ case 0x73:pc=a+dp();break;
+ case 0x83:S[A]=C[pc+a&65535];break;
+ case 0x93:S[A]=C[dp()+a&65535];break;
+ case 0x90:S[131]=fe();S[130]=fe();break;
+ case 0xA3:v=dp()+1;S[131]=v>>8;S[130]=v;break;
+ case 0xE0:S[A]=X[dp()];break;case 0xF0:X[dp()]=a;break;
+ case 0xE2:case 0xE3:S[A]=X[M[rg(l&1)]];break;
+ case 0xF2:case 0xF3:X[M[rg(l&1)]]=a;break;
+ case 0xA4:v=a*S[240];S[A]=v;S[240]=v>>8;S[208]=S[208]&0x7B|(v>255?4:0);break;
+ case 0x84:c=S[240];if(c){S[A]=a/c|0;S[240]=a%c;S[208]&=0x7B}else S[208]=S[208]&0x7B|4;break;
+ case 0xC4:S[A]=a<<4|a>>4;break;
+ case 0xD4:v=a;c=cyv();if((v&15)>9||S[208]&64)v+=6;if(v>255)c=1;if(c||(v&255)>>4>9){v+=96;c=1}S[A]=v;scy(c);break;
+ case 0xE4:S[A]=0;break;case 0xF4:S[A]=~a;break;
+ case 0xD5:e=fe();v=rd(e)-1;wr(e,v);jr(v&255);break;
+ case 0xD6:case 0xD7:e=M[rg(l&1)];v=M[e];M[e]=v&240|a&15;S[A]=a&240|v&15;break;
+ case 0x85:v=fe();wr(fe(),rd(v));break;
+ default:
+  if(l==1){v=fe();c=pc&0xF800|(o>>5)<<8|v;if(o&16){push(pc&255);push(pc>>8)}pc=c}
+  else if(l>3){
+   if(h==2||h==3||h==9||h>3&&h<7)S[A]=alu(h,a,l==4?fe():rE(ea(l)));
+   else if(h<2){e=l==4?A:ea(l);wE(e,rE(e)+(h?-1:1))}
+   else if(h==7){e=l==4?A:ea(l);wE(e,fe())}
+   else if(h==8){e=fe();wr(e,rE(ea(l)))}
+   else if(h==10){e=ea(l);wE(e,rd(fe()))}
+   else if(h==11){v=l==4||l==5?a:rE(ea(l));c=l==5?rd(fe()):fe();scy(v<c);jr(v!=c)}
+   else if(h==12){e=ea(l);v=rE(e);wE(e,a);S[A]=v}
+   else if(h==13){e=ea(l);v=rE(e)-1;wE(e,v);jr(v&255)}
+   else if(h==14)S[A]=rE(ea(l));
+   else if(h==15)wE(ea(l),a);
+  }}
+ pc&=65535;v=S[A];v^=v>>4;v^=v>>2;v^=v>>1;S[208]=S[208]&254|v&1;
+ return o==0xA4||o==0x84?4:two(o)?2:1}
+function tick(n){for(let i=0;i<2;i++){if(!(S[136]&16<<2*i))continue;const mo=S[137]>>4*i&3,L=138+i,H=140+i;
+ for(let k=0;k<n;k++){let ov=0,t;
+  if(mo==1){t=(S[H]<<8|S[L])+1;ov=t>65535;S[H]=t>>8;S[L]=t}
+  else if(mo==2){t=S[L]+1;if(t>255){ov=1;t=S[H]}S[L]=t}
+  else if(mo==0){t=(S[H]<<5|S[L]&31)+1;ov=t>8191;t&=8191;S[H]=t>>5;S[L]=t&31}
+  if(ov)S[136]|=32<<2*i}}}
+function irq(){if(isr||!(S[168]&128))return;
+ for(let i=0;i<2;i++){const f=32<<2*i;if(S[136]&f&&S[168]&(2<<2*i)){S[136]&=~f;push(pc&255);push(pc>>8);pc=i?0x1B:0x0B;isr=1;cyc+=2;tick(2);return}}}
+const exec=()=>{const c=step();cyc+=c;tick(c);irq()};
+function reset(){M.fill(0);S.fill(0);S[129]=7;S[128]=S[144]=S[160]=S[176]=255;pc=0;isr=0;ser='';cyc=0;draw()}
+// ---------- assembler ----------
+const SY={P0:0x80,SP:0x81,DPL:0x82,DPH:0x83,PCON:0x87,TCON:0x88,TMOD:0x89,TL0:0x8A,TL1:0x8B,TH0:0x8C,TH1:0x8D,P1:0x90,SCON:0x98,SBUF:0x99,P2:0xA0,IE:0xA8,P3:0xB0,IP:0xB8,PSW:0xD0,ACC:0xE0,B:0xF0,CY:0xD7,AC:0xD6,F0:0xD5,RS1:0xD4,RS0:0xD3,OV:0xD2,TF1:0x8F,TR1:0x8E,TF0:0x8D,TR0:0x8C,IE1:0x8B,IT1:0x8A,IE0:0x89,IT0:0x88,EA:0xAF,ES:0xAC,ET1:0xAB,EX1:0xAA,ET0:0xA9,EX0:0xA8,RI:0x98,TI:0x99};
+const T={};
+`NOP|00
+RR A|03
+RRC A|13
+RL A|23
+RLC A|33
+CPL A|F4
+CLR A|E4
+SWAP A|C4
+DA A|D4
+MUL AB|A4
+DIV AB|84
+RET|22
+RETI|32
+CLR C|C3
+SETB C|D3
+CPL C|B3
+CLR x|C2|0b
+SETB x|D2|0b
+CPL x|B2|0b
+SJMP x|80|0r
+JZ x|60|0r
+JNZ x|70|0r
+JC x|40|0r
+JNC x|50|0r
+JB x,x|20|0b1r
+JNB x,x|30|0b1r
+JBC x,x|10|0b1r
+LJMP x|02|0w
+LCALL x|12|0w
+JMP @A+DPTR|73
+DJNZ R,x|D8|1r
+DJNZ x,x|D5|0d1r
+CJNE A,#,x|B4|1i2r
+CJNE A,x,x|B5|1d2r
+CJNE R,#,x|B8|1i2r
+CJNE @R,#,x|B6|1i2r
+MOV A,#|74|1i
+MOV A,x|E5|1d
+MOV A,@R|E6
+MOV A,R|E8
+MOV R,#|78|1i
+MOV R,x|A8|1d
+MOV R,A|F8
+MOV @R,#|76|1i
+MOV @R,x|A6|1d
+MOV @R,A|F6
+MOV x,#|75|0d1i
+MOV x,A|F5|0d
+MOV x,R|88|0d
+MOV x,@R|86|0d
+MOV x,x|85|1d0d
+MOV DPTR,#|90|1w
+MOV C,x|A2|1b
+MOV x,C|92|0b
+MOVC A,@A+DPTR|93
+MOVC A,@A+PC|83
+MOVX A,@DPTR|E0
+MOVX @DPTR,A|F0
+MOVX A,@R|E2
+MOVX @R,A|F2
+PUSH x|C0|0d
+POP x|D0|0d
+XCH A,x|C5|1d
+XCH A,@R|C6
+XCH A,R|C8
+XCHD A,@R|D6
+INC DPTR|A3
+ORL x,A|42|0d
+ORL x,#|43|0d1i
+ANL x,A|52|0d
+ANL x,#|53|0d1i
+XRL x,A|62|0d
+XRL x,#|63|0d1i
+ORL C,x|72|1b
+ORL C,/x|A0|1b
+ANL C,x|82|1b
+ANL C,/x|B0|1b`.split('\n').forEach(s=>{const p=s.split('|');T[p[0]]=[parseInt(p[1],16),p[2]||'']});
+for(const[m,b]of Object.entries({ADD:0x24,ADDC:0x34,SUBB:0x94,ORL:0x44,ANL:0x54,XRL:0x64})){T[m+' A,#']=[b,'1i'];T[m+' A,x']=[b+1,'1d'];T[m+' A,@R']=[b+2,''];T[m+' A,R']=[b+4,'']}
+for(const[m,b]of Object.entries({INC:4,DEC:0x14})){T[m+' A']=[b,''];T[m+' x']=[b+1,'0d'];T[m+' @R']=[b+2,''];T[m+' R']=[b+4,'']}
+const cls=s=>{s=s.toUpperCase().replace(/\s/g,'');if(['A','C','AB','DPTR','@DPTR','@A+DPTR','@A+PC'].includes(s))return s;
+ if(/^R[0-7]$/.test(s))return'R';if(/^@R[01]$/.test(s))return'@R';return s[0]=='#'?'#':s[0]=='/'?'/x':'x'};
+function asm(src){
+ const out=new Uint8Array(65536),lst=[],err=[],sym={...SY};let pc,pass,end;
+ const ev=s=>{s=s.trim();let m,t=0;
+  if(m=s.match(/^([^+\-]+)\.([0-7])$/)){const b=ev(m[1]);return(b<128?(b-32)*8:b&248)+ +m[2]}
+  for(const x of s.match(/[+-]?[^+-]+/g)||[]){
+   const g=x[0]=='-'?-1:1,k=x.replace(/^[+-]/,'').trim();let v;
+   if(/^0x[\da-f]+$/i.test(k)||/^[\da-f]+h$/i.test(k))v=parseInt(k,16);
+   else if(/^[01]+b$/i.test(k))v=parseInt(k,2);
+   else if(/^\d+$/.test(k))v=+k;
+   else if(/^'.'$/.test(k))v=k.charCodeAt(1);
+   else if(k=='$')v=pc;
+   else{v=sym[k.toUpperCase()];if(v===undefined){if(pass==2)throw'undefined symbol '+k;v=0}}
+   t+=g*v}
+  return t};
+ for(pass=1;pass<3;pass++){pc=0;end=0;
+  src.split('\n').forEach((raw,i)=>{if(end)return;
+   try{let ln=raw.replace(/;.*$/,'').trim(),m;const a0=pc,by=[];
+    if(!ln)return;
+    if(m=ln.match(/^(\w+)\s*:\s*(.*)$/)){if(pass==1)sym[m[1].toUpperCase()]=pc;ln=m[2]}
+    if(m=ln.match(/^(\w+)\s+EQU\s+(.+)$/i)){if(pass==1)sym[m[1].toUpperCase()]=ev(m[2])}
+    else if(ln){
+     m=ln.match(/^(\w+)\s*(.*)$/);const mn=m[1].toUpperCase(),ar=m[2].trim();
+     if(mn=='ORG')pc=ev(ar);
+     else if(mn=='END')end=1;
+     else if(mn=='DB'||mn=='DW'){for(const it of ar.match(/'[^']*'|"[^"]*"|[^,]+/g)||[]){const s=it.trim();
+       if(/^['"]/.test(s)&&s.length>3)for(const ch of s.slice(1,-1))by.push(ch.charCodeAt(0));
+       else{const v=ev(s);if(mn=='DW')by.push(v>>8);by.push(v)}}}
+     else{
+      let mm={AJMP:'LJMP',ACALL:'LCALL',CALL:'LCALL'}[mn]||mn;
+      const ops=ar?ar.split(',').map(s=>s.trim()):[];
+      if(mm=='JMP'&&!/^@A\s*\+\s*DPTR$/i.test(ops[0]||''))mm='LJMP';
+      const t=T[mm+(ops.length?' '+ops.map(cls).join(','):'')];
+      if(!t)throw'unknown instruction or operands: '+ln;
+      let op=t[0];const sp=t[1];
+      ops.forEach(o=>{const u=o.toUpperCase();if(/^R[0-7]$/.test(u))op|=+u[1];else if(/^@R[01]$/.test(u))op|=+u[2]});
+      let len=1;for(let j=0;j<sp.length;j+=2)len+=sp[j+1]=='w'?2:1;
+      by.push(op);
+      for(let j=0;j<sp.length;j+=2){const kd=sp[j+1],v=ev(ops[+sp[j]].replace(/^[#\/]/,''));
+       if(kd=='w')by.push(v>>8,v);
+       else if(kd=='r'){const d=v-(pc+len);if(pass==2&&(d<-128||d>127))throw'jump out of range ('+d+' bytes)';by.push(d)}
+       else by.push(v)}}}
+    by.forEach(b=>{if(pass==2)out[pc]=b;pc++});
+    if(pass==2)lst.push({a:a0,by:by.map(b=>b&255),raw:raw.trim()});
+   }catch(e){if(pass==2)err.push('Line '+(i+1)+': '+(e.message||e))}})}
+ return{out,lst,err}}
+// ---------- UI ----------
+const EX={
+'LED chaser (P1)':`; One LED travels along P1 (1 = LED on)
+        ORG 0
+        MOV A,#01h
+loop:   MOV P1,A
+        RL A
+        LCALL delay
+        SJMP loop
+delay:  MOV R2,#0FFh
+d1:     MOV R3,#0FFh
+d2:     DJNZ R3,d2
+        DJNZ R2,d1
+        RET`,
+'Switches to LEDs':`; Copy the P2 switches to the P1 LEDs
+loop:   MOV A,P2
+        MOV P1,A
+        SJMP loop`,
+'7-segment counter 0-9':`; Count 0 to 9 on the 7-segment display (P0)
+        ORG 0
+        MOV DPTR,#tbl
+        MOV R0,#0
+next:   MOV A,R0
+        MOVC A,@A+DPTR
+        MOV P0,A
+        LCALL delay
+        INC R0
+        CJNE R0,#10,next
+        MOV R0,#0
+        SJMP next
+delay:  MOV R2,#0FFh
+d1:     MOV R3,#0FFh
+d2:     DJNZ R3,d2
+        DJNZ R2,d1
+        RET
+tbl:    DB 3Fh,06h,5Bh,4Fh,66h,6Dh,7Dh,07h,7Fh,6Fh`,
+'Timer 0 interrupt':`; Timer 0 (mode 2) interrupt toggles an LED
+        ORG 0000h
+        LJMP main
+        ORG 000Bh
+        CPL P1.0
+        RETI
+main:   MOV TMOD,#02h
+        MOV TH0,#0
+        SETB ET0
+        SETB EA
+        SETB TR0
+        SJMP $`,
+'Serial hello':`; Send text out of the serial port
+        ORG 0
+        MOV DPTR,#msg
+again:  CLR A
+        MOVC A,@A+DPTR
+        JZ done
+        MOV SBUF,A
+        INC DPTR
+        SJMP again
+done:   SJMP $
+msg:    DB 'Hello, 8051!',0Dh,0Ah,0`};
+const regs=[['A',()=>S[A]],['B',()=>S[240]],...[0,1,2,3,4,5,6,7].map(i=>['R'+i,()=>M[rg(i)]]),['DPTR',()=>dp(),4],['SP',()=>S[129]],['PC',()=>pc,4],['PSW',()=>S[208]],['TMOD',()=>S[137]],['TCON',()=>S[136]],['TH0',()=>S[140]],['TL0',()=>S[138]],['TH1',()=>S[141]],['TL1',()=>S[139]],['IE',()=>S[168]],['P0',()=>S[128]],['P1',()=>S[144]],['P2',()=>S[160]],['P3',()=>S[176]]];
+const rv=regs.map(([n])=>{const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');b.textContent=n;d.append(b,s);$('reg').append(d);return s});
+const leds=[],swb=[];
+for(let i=7;i>=0;i--){const l=document.createElement('i');l.className='led';l.title='P1.'+i;$('leds').append(l);leds[i]=l;
+ const b=document.createElement('button');b.className='sw';b.textContent=i;b.title='P2.'+i+' (toggle)';b.onclick=()=>{sw^=1<<i;draw()};$('sws').append(b);swb[i]=b}
+$('seg').innerHTML=[[9,2,22,5],[32,9,5,21],[32,34,5,21],[9,55,22,5],[3,34,5,21],[3,9,5,21],[9,28.5,22,5]].map(([x,y,w,h])=>`<rect class="sg" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>`).join('')+'<circle class="sg" cx="43" cy="58" r="3"/>';
+const segs=[...$('seg').children];
+function draw(){
+ regs.forEach((r,i)=>rv[i].textContent=hex(r[1](),r[2]||2));
+ const p=S[208];$('fl').textContent=`CY=${p>>7} AC=${p>>6&1} OV=${p>>2&1} P=${p&1}   ${cyc} cycles = ${(cyc/1000).toFixed(3)} ms at 12 MHz`;
+ for(let i=0;i<8;i++){leds[i].classList.toggle('on',!!(S[144]>>i&1));swb[i].classList.toggle('on',!!(sw>>i&1));segs[i].classList.toggle('on',!!(S[128]>>i&1))}
+ let t='';for(let r=0;r<8;r++){t+=hex(r*16)+': ';for(let c=0;c<16;c++)t+=hex(M[r*16+c])+(c==7?'  ':' ');t+='\n'}
+ $('ram').textContent=t;if($('ser').textContent!==ser){$('ser').textContent=ser;$('ser').scrollTop=1e6}
+ const row=rows[pc];if(row!==lastRow){lastRow&&lastRow.classList.remove('cur');if(row){row.classList.add('cur');const b=$('lst');b.scrollTop=row.offsetTop-b.clientHeight/2}lastRow=row}}
+function show(l){const b=$('lst');b.textContent='';rows={};lastRow=null;
+ l.forEach(x=>{const d=document.createElement('div');d.className='r';
+  const a=document.createElement('i'),y=document.createElement('span'),s=document.createElement('span');
+  a.textContent=x.by.length?hex(x.a,4):'';y.textContent=x.by.slice(0,4).map(v=>hex(v)).join(' ')+(x.by.length>4?'…':'');s.textContent=x.raw;
+  d.append(a,y,s);b.append(d);if(x.by.length&&!(x.a in rows))rows[x.a]=d})}
+function build(){const r=asm($('src').value),m=$('msg');
+ if(r.err.length){m.className='bad';m.textContent=r.err.join('\n');ready=false;return false}
+ C.fill(0);C.set(r.out);show(r.lst);reset();ready=true;m.className='';
+ m.textContent='Assembled: '+r.lst.reduce((n,x)=>n+x.by.length,0)+' bytes.';draw();return true}
+function loop(){if(!running)return;const n=+$('spd').value;for(let i=0;i<n;i++)exec();draw();requestAnimationFrame(loop)}
+function stop(){running=false;$('run').textContent='Run'}
+$('asm').onclick=()=>{stop();build()};
+$('run').onclick=()=>{if(running)return stop();if(!ready&&!build())return;running=true;$('run').textContent='Pause';loop()};
+$('stp').onclick=()=>{stop();if(!ready&&!build())return;exec();draw()};
+$('rst').onclick=()=>{stop();reset()};
+$('src').oninput=()=>{ready=false;stop()};
+Object.keys(EX).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('ex').append(o)});
+$('ex').onchange=()=>{stop();$('src').value=EX[$('ex').value];build()};
+$('src').value=EX[Object.keys(EX)[0]];build();
+</script></body></html>
