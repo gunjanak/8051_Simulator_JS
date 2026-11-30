@@ -125,8 +125,4 @@ The project is a static page, so any static host works. With **GitHub Pages**: *
 ## Contributing
  
 Issues and pull requests are welcome – ideas include serial receive, external interrupts, timer mode 3, breakpoints and an LCD/keypad peripheral.
- 
-## License
- 
-Add a license of your choice (for example MIT) in a `LICENSE` file.
- 
+
